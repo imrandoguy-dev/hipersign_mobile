@@ -395,6 +395,16 @@ def employees() -> list[str]:
 def save(r: dict) -> str:
 	name = frappe.db.get_value(DOCTYPE, {"user": r["user"], "report_date": r["date"]}, "name")
 	doc = frappe.get_doc(DOCTYPE, name) if name else frappe.new_doc(DOCTYPE)
+	apply_auto(doc, r)
+	doc.flags.ignore_permissions = True
+	doc.flags.auto_filled = True
+	doc.save() if name else doc.insert()
+	return doc.name
+
+
+def apply_auto(doc, r: dict) -> None:
+	"""Put the automatic part of the day (counts + due work) on the saved report.
+	The employee's own written part (work done, sites, status) is never touched here."""
 	doc.update({
 		"user": r["user"],
 		"user_name": r["name"],
@@ -410,9 +420,94 @@ def save(r: dict) -> str:
 	doc.set("items", [])
 	for i in r["items"]:
 		doc.append("items", {k: i[k] for k in ("kind", "title", "party", "at", "result", "reference_doctype", "reference_name")})
-	doc.flags.ignore_permissions = True
+
+
+# ---------------------------------------------------------------- the employee's written report
+
+MAX_SITES = 20
+
+
+def written(user: str, day) -> dict | None:
+	"""The report the employee wrote for that day (app or ERP), or None."""
+	name = frappe.db.get_value(DOCTYPE, {"user": user, "report_date": day}, "name")
+	if not name:
+		return None
+	doc = frappe.get_doc(DOCTYPE, name)
+	if not (doc.work_done or doc.sites or doc.report_status == "Submitted"):
+		return None  # only the evening's automatic copy
+	return written_dict(doc)
+
+
+def written_dict(doc) -> dict:
+	return {
+		"id": doc.name,
+		"status": doc.report_status or "Draft",
+		"submitted_on": timeutil.to_iso(doc.submitted_on) if doc.submitted_on else None,
+		"work_done": doc.work_done or "",
+		"sites": [
+			{
+				"site": s.site_name,
+				"from": str(s.from_time)[:5] if s.from_time else None,
+				"to": str(s.to_time)[:5] if s.to_time else None,
+				"work_done": s.work_done or "",
+			}
+			for s in doc.sites
+		],
+		"updated": timeutil.to_iso(doc.modified),
+	}
+
+
+def _clean_time(v):
+	v = str(v or "").strip()
+	if not v:
+		return None
+	try:
+		return get_time(v).strftime("%H:%M:%S")
+	except Exception:
+		raise frappe.ValidationError(f"{v} is not a time (use HH:MM).")
+
+
+def save_written(user: str, day: dt.date, work_done: str | None, sites: list, submit: bool) -> dict:
+	"""Create / update the employee's own report for the day from the app."""
+	if not isinstance(sites, list):
+		raise frappe.ValidationError("sites must be a list.")
+	if len(sites) > MAX_SITES:
+		raise frappe.ValidationError(f"At most {MAX_SITES} sites in one report.")
+	name = frappe.db.get_value(DOCTYPE, {"user": user, "report_date": day}, "name")
+	doc = frappe.get_doc(DOCTYPE, name) if name else frappe.new_doc(DOCTYPE)
+	if not name:
+		doc.user = user
+		doc.report_date = day
+	doc.work_done = (work_done or "").strip()[:20000]
+	doc.set("sites", [])
+	for s in sites:
+		if not isinstance(s, dict):
+			continue
+		site, work = str(s.get("site") or "").strip()[:140], str(s.get("work_done") or "").strip()[:5000]
+		if not site and not work:
+			continue
+		if not site:
+			raise frappe.ValidationError("Give each site a name.")
+		if not work:
+			raise frappe.ValidationError(f"Write the work done at {site}.")
+		doc.append("sites", {"site_name": site, "work_done": work, "from_time": _clean_time(s.get("from")), "to_time": _clean_time(s.get("to"))})
+	if submit:
+		doc.report_status = "Submitted"
+	elif not doc.report_status:
+		doc.report_status = "Draft"
+	doc.flags.ignore_permissions = True  # the API already checked it is the user's own report
+	doc.flags.from_app = True
 	doc.save() if name else doc.insert()
-	return doc.name
+	return written_dict(doc)
+
+
+def site_names(limit: int = 60) -> list[str]:
+	"""Site names used before (newest first), so the same site is typed the same way."""
+	rows = frappe.get_all(
+		"Hipersign Daily Report Site", fields=["site_name", {"MAX": "creation", "as": "last"}],
+		group_by="site_name", order_by="last desc", limit=limit,
+	)
+	return [r.site_name for r in rows if r.site_name]
 
 
 def summary_line(r: dict) -> str:
@@ -454,7 +549,7 @@ def send_all(day: dt.date):
 		except Exception:
 			frappe.log_error(title=f"Hipersign daily report: {user}")
 			continue
-		if not has_content(r):
+		if not has_content(r) and not frappe.db.exists(DOCTYPE, {"user": user, "report_date": day}):
 			continue
 		name = save(r)
 		reports.append((r, name))

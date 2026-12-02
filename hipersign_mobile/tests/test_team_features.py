@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import json
 from unittest.mock import patch
 
 import frappe
@@ -448,3 +449,47 @@ class TestTeamFeatures(TestCase):
 		self.assertGreaterEqual(len(frappe.get_doc("Hipersign Daily Report", name).items), 2)
 		self.assertTrue(_notes(self.sales2, "Daily Report"))
 		self.assertTrue(_notes(self.manager, "Daily Report"))
+
+
+class TestWrittenDailyReport(TestCase):
+	"""The employee's own report (work done + sites) - same record in the app and in ERP."""
+
+	def setUp(self):
+		self.u = {"sales": make_user("sales1"), "manager": make_user("manager"), "developer": make_user("dev1")}
+
+	def test_write_and_submit_from_app(self):
+		from hipersign_mobile.api import reports
+
+		sales, manager = self.u["sales"], self.u["manager"]
+		sites = [{"site": "HM Test Site A", "from": "10:00", "to": "12:30", "work_done": "Installed panels"},
+			{"site": "HM Test Site B", "work_done": "Checked inverter"}]
+		r = call(reports.save_work_report, sales, work_done="Calls and site visits", sites=json.dumps(sites))
+		self.assertTrue(r["success"], r)
+		self.assertEqual(r["data"]["status"], "Draft")
+		self.assertEqual([s["site"] for s in r["data"]["sites"]], ["HM Test Site A", "HM Test Site B"])
+		r = call(reports.save_work_report, sales, work_done="Calls and site visits", sites=json.dumps(sites), submit=1)
+		self.assertEqual(r["data"]["status"], "Submitted")
+		self.assertTrue(r["data"]["submitted_on"])
+
+		mine = call(reports.get_report, sales)["data"]
+		self.assertEqual(mine["written"]["work_done"], "Calls and site visits")
+		team = call(reports.team_report, manager)["data"]["items"]
+		self.assertIn(sales, [t["user"] for t in team if t.get("written")])
+		self.assertIn("HM Test Site A", call(reports.site_names, sales)["data"]["items"])
+
+		# a site without work, an empty submit, someone else's report
+		bad = call(reports.save_work_report, sales, sites=json.dumps([{"site": "X"}]))
+		self.assertFalse(bad["success"])
+		other = frappe.get_doc("Hipersign Daily Report", r["data"]["id"])
+		frappe.set_user(manager)
+		try:
+			other.work_done = "changed"
+			self.assertRaises(frappe.PermissionError, other.save)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_empty_submit_refused(self):
+		from hipersign_mobile.api import reports
+
+		r = call(reports.save_work_report, self.u["developer"], work_done="", sites="[]", submit=1)
+		self.assertFalse(r["success"])

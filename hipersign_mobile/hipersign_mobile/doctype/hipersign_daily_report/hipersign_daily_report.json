@@ -10,10 +10,17 @@
   "user_name",
   "report_date",
   "column_break_1",
+  "report_status",
+  "submitted_on",
+  "work_section",
+  "work_done",
+  "sites",
+  "auto_section",
   "done_count",
   "not_done_count",
   "calls_made",
   "calls_connected",
+  "column_break_2",
   "new_connected",
   "meetings_assigned",
   "call_target",
@@ -29,7 +36,8 @@
    "label": "Employee User",
    "options": "User",
    "reqd": 1,
-   "search_index": 1
+   "search_index": 1,
+   "default": "__user"
   },
   {
    "fieldname": "user_name",
@@ -45,11 +53,50 @@
    "in_standard_filter": 1,
    "label": "Date",
    "reqd": 1,
-   "search_index": 1
+   "search_index": 1,
+   "default": "Today"
   },
   {
    "fieldname": "column_break_1",
    "fieldtype": "Column Break"
+  },
+  {
+   "default": "Draft",
+   "fieldname": "report_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Draft\nSubmitted"
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Datetime",
+   "label": "Submitted On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "work_section",
+   "fieldtype": "Section Break",
+   "label": "My Work Report"
+  },
+  {
+   "fieldname": "work_done",
+   "fieldtype": "Text",
+   "label": "Work Done Today",
+   "description": "Everything you did today. If you worked at sites, add each site below with the work done there."
+  },
+  {
+   "fieldname": "sites",
+   "fieldtype": "Table",
+   "label": "Sites Worked At",
+   "options": "Hipersign Daily Report Site"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "auto_section",
+   "fieldtype": "Section Break",
+   "label": "From the App (automatic)"
   },
   {
    "fieldname": "done_count",
@@ -79,6 +126,10 @@
    "read_only": 1
   },
   {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "new_connected",
    "fieldtype": "Int",
    "label": "New Calls Connected",
@@ -99,7 +150,8 @@
   {
    "fieldname": "items_section",
    "fieldtype": "Section Break",
-   "label": "Work"
+   "label": "Due Work (automatic)",
+   "collapsible": 1
   },
   {
    "fieldname": "items",
@@ -111,7 +163,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-23 10:45:00.000000",
+ "modified": "2026-12-02 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hipersign Mobile",
  "name": "Hipersign Daily Report",
@@ -119,68 +171,88 @@
  "owner": "Administrator",
  "permissions": [
   {
-   "create": 0,
-   "delete": 1,
-   "email": 0,
-   "export": 1,
-   "print": 0,
-   "read": 1,
-   "report": 1,
    "role": "System Manager",
-   "share": 0,
-   "write": 1
-  },
-  {
-   "create": 0,
-   "delete": 0,
-   "email": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
    "export": 1,
-   "print": 0,
-   "read": 1,
-   "report": 1,
-   "role": "Hipersign Manager",
-   "share": 0,
-   "write": 0
+   "print": 1,
+   "email": 1,
+   "share": 1
   },
   {
-   "create": 0,
-   "delete": 0,
-   "email": 0,
-   "export": 1,
-   "print": 0,
-   "read": 1,
-   "report": 1,
-   "role": "Hipersign CEO",
-   "share": 0,
-   "write": 0
-  },
-  {
-   "create": 0,
-   "delete": 0,
-   "email": 0,
-   "export": 1,
-   "print": 0,
-   "read": 1,
-   "report": 1,
-   "role": "Hipersign HR",
-   "share": 0,
-   "write": 0
-  },
-  {
-   "create": 0,
-   "delete": 0,
-   "email": 0,
-   "export": 0,
-   "print": 0,
-   "read": 1,
-   "report": 1,
    "role": "Employee",
-   "share": 0,
-   "write": 0
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Hipersign Sales",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Hipersign Cold Caller",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Hipersign Developer",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Hipersign Trainer",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Hipersign Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Hipersign CEO",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Hipersign HR",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
   }
  ],
  "sort_field": "report_date",
  "sort_order": "DESC",
  "states": [],
- "title_field": "user_name"
+ "title_field": "user_name",
+ "track_changes": 1
 }

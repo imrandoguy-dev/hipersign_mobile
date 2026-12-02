@@ -184,5 +184,10 @@ def daily_report_query(user: str | None = None, doctype: str | None = None) -> s
 
 
 def daily_report_has_permission(doc, ptype=None, user=None, debug=False):
+	"""Everyone reads and writes their own report; managers / CEO / HR read everyone's.
+	Only the person (or a System Manager) can change a report."""
 	user = user or frappe.session.user
-	return _reports_all(user) or doc.get("user") == user
+	own = doc.get("user") in (None, "", user)
+	if ptype in ("write", "create", "delete", "submit", "cancel", "amend"):
+		return own or user == "Administrator" or "System Manager" in frappe.get_roles(user)
+	return own or _reports_all(user)
