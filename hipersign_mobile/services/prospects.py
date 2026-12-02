@@ -221,3 +221,82 @@ def serialize(r) -> dict:
 		"assigned_name": frappe.utils.get_fullname(r.assigned_to) if r.assigned_to else None,
 		"notes": r.notes,
 	}
+
+
+# ---------------------------------------------------------------- one number from a link
+
+
+def _city(address: str | None) -> str | None:
+	from hipersign_mobile.api.customers import _split_address
+
+	return (_split_address(address).get("city") or None) if address else None
+
+
+def details_for_number(link: str | None, phone: str | None, name: str | None, address: str | None) -> dict:
+	"""Name / phone / address for one new number: typed values win, the rest comes from Google
+	(when a link is given). Also says if the number is already in ERP or on someone's list."""
+	from hipersign_mobile.services import google_places
+
+	if not link and not phone:
+		raise frappe.ValidationError("Paste the Google Business link or type the phone number.")
+	place = None
+	if link:
+		if not google_places.enabled():
+			raise frappe.ValidationError("Google lookup is switched off in Hipersign Mobile Settings.")
+		query = google_places.query_from_shared(link)
+		if not query:
+			raise frappe.ValidationError("Could not read a business from this link.")
+		place = google_places.place_with_phone(query)
+		if not place:
+			raise frappe.ValidationError("Google did not find this business. Check the link.")
+	place = place or {}
+	cc = hm_settings.get().default_country_code
+	raw = phone or place.get("phone")
+	e164 = normalize_phone(raw, cc) if raw else None
+	if phone and not e164:
+		raise frappe.ValidationError("Enter a valid phone number.")
+	addr = address or place.get("address")
+	row = {
+		"business_name": (name or place.get("name") or "")[:200] or None,
+		"phone": e164,
+		"address": (addr or "")[:500] or None,
+		"maps_url": place.get("maps_url") or (link if link and link.startswith("http") else None),
+		"place_id": place.get("place_id"),
+		"place": (_city(addr) or "")[:140] or None,
+		"duplicate": None,
+	}
+	if e164:
+		other = frappe.db.get_value(DOCTYPE, {"phone": e164}, ["assigned_to", "status"], as_dict=True)
+		if other:
+			who = frappe.utils.get_fullname(other.assigned_to) if other.assigned_to else "someone"
+			row["duplicate"] = f"This number is already on {who}'s list ({other.status})."
+		elif known_number(e164):
+			row["duplicate"] = "This number is already in ERP (a customer, lead or contact)."
+	return row
+
+
+def add_number(user: str, assignee: str, row: dict):
+	"""Save one checked number (see details_for_number) on `assignee`'s list."""
+	doc = frappe.get_doc({
+		"doctype": DOCTYPE,
+		"business_name": row["business_name"],
+		"phone": row["phone"],
+		"address": row.get("address"),
+		"maps_url": row.get("maps_url"),
+		"place_id": row.get("place_id"),
+		"place": row.get("place"),
+		"search_text": "Added from link" if row.get("maps_url") else "Added by hand",
+		"status": "New",
+		"assigned_to": assignee,
+		"found_by": user,
+		"batch": f"{dt.date.today().isoformat()} added by {user}"[:140],
+	}).insert(ignore_permissions=True)
+	if assignee != user:
+		from hipersign_mobile.notifications import queue
+
+		queue.enqueue(
+			assignee, "Team Alert", "New number to call",
+			f"{doc.business_name} ({doc.phone}) was added to your list by {frappe.utils.get_fullname(user)}.",
+			dedup_key=f"prsadd:{doc.name}"[:140], reference_doctype=DOCTYPE, reference_name=doc.name,
+		)
+	return doc

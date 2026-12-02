@@ -18,6 +18,10 @@ ROLE_COLD_CALLER = "Hipersign Cold Caller"
 ROLE_DEVELOPER = "Hipersign Developer"
 ROLE_CEO = "Hipersign CEO"
 ROLE_HR = "Hipersign HR"
+# Add-on permission (not a workspace): add new numbers - paste a Google Business link or
+# search Google Maps. Numbers go on the user's own list; managers can give them to anyone.
+ROLE_ADD_NUMBER = "Hipersign Add Number"
+EXTRA_ROLES = (ROLE_ADD_NUMBER,)
 MOBILE_ROLES = (ROLE_SALES, ROLE_MANAGER, ROLE_TRAINER, ROLE_COLD_CALLER, ROLE_DEVELOPER, ROLE_CEO, ROLE_HR)
 
 SALES_CAPS = {
@@ -37,12 +41,12 @@ TRAINER_CAPS = {"manage_trainer_slots", "calendar"}  # trainings she gives are o
 DEVELOPER_CAPS = {"development"}
 # Everyone who signs in: their own tasks, today's report, app suggestions, raising a concern.
 EVERYONE_CAPS = {"tasks", "daily_report", "feedback", "concerns", "calendar"}  # calendar: their tasks by deadline
-MANAGER_CAPS = MANAGER_CAPS | {"assign_tasks", "concerns_hr", "call_targets", "prospect_search"}
+MANAGER_CAPS = MANAGER_CAPS | {"assign_tasks", "concerns_hr", "call_targets", "prospect_search", "prospect_find"}
 HR_CAPS = {"assign_tasks", "concerns_hr", "team_reports"}
 CEO_CAPS = MANAGER_CAPS | {"concerns_ceo"}
 
 ALL_CAPS = sorted(
-	MANAGER_CAPS | TRAINER_CAPS | DEVELOPER_CAPS | EVERYONE_CAPS | HR_CAPS | CEO_CAPS | {"whatsapp", "call_target"}
+	MANAGER_CAPS | TRAINER_CAPS | DEVELOPER_CAPS | EVERYONE_CAPS | HR_CAPS | CEO_CAPS | {"whatsapp", "call_target", "prospect_find"}
 )
 
 
@@ -70,6 +74,8 @@ def capabilities(user: str | None = None) -> set[str]:
 		caps.discard("call_recordings")
 	if ROLE_COLD_CALLER in roles or _has_call_target(user):
 		caps.add("call_target")  # daily call target with alerts
+	if ROLE_ADD_NUMBER in roles:
+		caps |= {"prospect_find", "prospects"}  # add new numbers (Google link / Maps search) to their own list
 	if "team_view" in caps:
 		caps.add("team_reports")
 	if "customers" in caps and whatsapp_chat_on():

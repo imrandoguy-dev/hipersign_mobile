@@ -1,4 +1,6 @@
-"""New numbers from Google Maps: managers find them, callers call them (see services/prospects)."""
+"""New numbers from Google: found with a Maps search or added from a Google Business link.
+Managers add them for anyone; users with "Hipersign Add Number" for themselves. Callers call
+them (see services/prospects)."""
 
 from __future__ import annotations
 
@@ -32,8 +34,13 @@ def _get(prospect_id: str, me: str):
 
 @mobile_api(methods=("GET",))
 def callers():
-	"""Who can be given new numbers: cold callers and sales people."""
-	perms.require("prospect_search", frappe.session.user)
+	"""Who can be given new numbers: cold callers and sales people.
+	Without manager rights you can only give numbers to yourself."""
+	me = frappe.session.user
+	perms.require("prospect_find", me)
+	if "prospect_search" not in perms.capabilities(me):
+		full = frappe.db.get_value("User", me, "full_name") or me
+		return {"items": [{"id": me, "name": full}]}
 	users = set(
 		frappe.get_all(
 			"Has Role",
@@ -51,11 +58,13 @@ def callers():
 def find(business: str | None = None, places: str | None = None, count: str | int | None = None, callers: str | list | None = None):
 	"""Search Google Maps and hand the new numbers to the callers."""
 	me = frappe.session.user
-	perms.require("prospect_search", me)
+	perms.require("prospect_find", me)
 	limit_per_user("prospect_find", 10, 3600)
 	if isinstance(callers, str):
 		callers = json.loads(callers) if callers.strip().startswith("[") else [c for c in callers.split(",") if c.strip()]
 	callers = [c for c in (callers or []) if frappe.db.get_value("User", c, "enabled")]
+	if "prospect_search" not in perms.capabilities(me):
+		callers = [me]  # not a manager: the numbers go on your own list
 	try:
 		return svc.find(me, optional_str(business, 300) or "", optional_str(places, 300) or "", count, callers)
 	except GoogleLookupError as e:
@@ -145,3 +154,46 @@ def set_status(prospect_id: str | None = None, status: str | None = None, notes:
 		p.notes = f"{p.notes}\n{note}" if p.notes else note
 	p.save(ignore_permissions=True)
 	return {"prospect": svc.serialize(p)}
+
+
+def _assignee(me: str, assign_to: str | None) -> str:
+	"""Who gets an added number: you, or (managers only) another enabled user."""
+	assign_to = optional_str(assign_to, 140)
+	if not assign_to or assign_to == me or "prospect_search" not in perms.capabilities(me):
+		return me
+	if not frappe.db.get_value("User", assign_to, "enabled"):
+		raise frappe.ValidationError("Choose an active user to give this number to.")
+	return assign_to
+
+
+@mobile_api(methods=("POST",))
+def add_number(
+	link: str | None = None,
+	phone: str | None = None,
+	name: str | None = None,
+	address: str | None = None,
+	assign_to: str | None = None,
+	preview: str | int | None = None,
+):
+	"""Add one new number to call, from a Google Business / Maps link (name, phone and address
+	are fetched from Google) and/or typed in. preview=1 only fetches and checks, nothing is saved.
+	Not a manager: the number goes on your own list. Managers can give it to someone else."""
+	me = frappe.session.user
+	perms.require("prospect_find", me)
+	limit_per_user("prospect_add", 60, 60)
+	try:
+		row = svc.details_for_number(
+			optional_str(link, 2000), optional_str(phone, 40), optional_str(name, 200), optional_str(address, 500)
+		)
+	except GoogleLookupError as e:
+		raise frappe.ValidationError(str(e))
+	if frappe.utils.cint(preview):
+		return {"number": row, "saved": False}
+	if row.get("duplicate"):
+		raise frappe.ValidationError(row["duplicate"])
+	if not row.get("phone"):
+		raise frappe.ValidationError("Type the phone number - Google has no number for this business.")
+	if not row.get("business_name"):
+		raise frappe.ValidationError("Type the business name.")
+	p = svc.add_number(me, _assignee(me, assign_to), row)
+	return {"prospect": svc.serialize(p), "saved": True}

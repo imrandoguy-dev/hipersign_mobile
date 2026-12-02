@@ -5,7 +5,7 @@ from __future__ import annotations
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-from hipersign_mobile.services.permissions import MOBILE_ROLES
+from hipersign_mobile.services.permissions import EXTRA_ROLES, MOBILE_ROLES
 
 CRM_TASK_FIELDS = {
 	"CRM Task": [
@@ -452,7 +452,7 @@ def add_whatsapp_template_field():
 
 
 def create_roles():
-	for role in MOBILE_ROLES:
+	for role in MOBILE_ROLES + EXTRA_ROLES:
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
 				ignore_permissions=True

@@ -21,6 +21,7 @@ USERS = {
 	"ceo": ("hm.ceo@example.com", [perms.ROLE_CEO]),
 	"hr": ("hm.hr@example.com", [perms.ROLE_HR]),
 	"caller": ("hm.caller@example.com", [perms.ROLE_COLD_CALLER]),
+	"adder": ("hm.adder@example.com", [perms.ROLE_COLD_CALLER, perms.ROLE_ADD_NUMBER]),
 	"accounts": ("hm.accounts@example.com", ["Employee"]),
 }
 

@@ -36,6 +36,7 @@ class TestContactsAndProspects(TestCase):
 		cls.sales2 = make_user("sales2")
 		cls.manager = make_user("manager")
 		cls.caller = make_user("caller")
+		cls.adder = make_user("adder")  # cold caller + Hipersign Add Number
 		cls.trainer = make_user("trainer")
 		if not frappe.db.exists("CRM Lead Source", "Google Maps"):
 			frappe.get_doc({"doctype": "CRM Lead Source", "source_name": "Google Maps"}).insert(ignore_permissions=True)
@@ -126,6 +127,58 @@ class TestContactsAndProspects(TestCase):
 		self.assertEqual(again["data"]["found"], 0)
 		# A salesperson can't run searches.
 		self.assertFalse(call(prospects.find, self.sales, business="x", places="y", count=1, callers=self.sales)["success"])
+
+	def test_add_number_role_finds_numbers_for_own_list_only(self):
+		# A plain cold caller can't search; the "Hipersign Add Number" permission unlocks it.
+		self.assertFalse(call(prospects.callers, self.caller)["success"])
+		x, y = (f"+91 97469 {_n()}" for _ in range(2))
+		# The caller list for a non-manager is just themself.
+		people = call(prospects.callers, self.adder)["data"]["items"]
+		self.assertEqual([p["id"] for p in people], [self.adder])
+		# Even when they pick someone else, the numbers go on their own list.
+		with patch.object(psvc, "_search", side_effect=[([_place("Own A", x), _place("Own B", y)], None)] * 5):
+			r = call(prospects.find, self.adder, business="solar companies", places="Kochi", count=5,
+					 callers=json.dumps([self.sales2]))
+		self.assertTrue(r["success"], r)
+		self.assertEqual(r["data"]["found"], 2)
+		self.assertEqual(call(prospects.get_list, self.adder)["data"]["counts"]["to_call"], 2)
+		# They still can't see other people's numbers.
+		self.assertFalse(call(prospects.get_list, self.adder, person="all")["success"])
+
+	def test_add_number_from_google_link(self):
+		from hipersign_mobile.services import google_places
+
+		num = f"+91 97470 {_n()}"
+		place = {"place_id": f"gp-link-{_n()}", "name": "Link Solar", "address": "MG Road, Kochi, Kerala 682016",
+				 "maps_url": "https://maps.google.com/?cid=1", "phone": num}
+		link = "https://maps.app.goo.gl/abc123"
+		with patch.object(google_places, "enabled", return_value=True), \
+			patch.object(google_places, "query_from_shared", return_value="Link Solar"), \
+			patch.object(google_places, "place_with_phone", return_value=place):
+			# Not allowed without the permission.
+			self.assertFalse(call(prospects.add_number, self.caller, link=link)["success"])
+			# Preview fetches name / phone / address, saves nothing.
+			r = call(prospects.add_number, self.adder, link=link, preview=1)
+			self.assertTrue(r["success"], r)
+			self.assertEqual((r["data"]["number"]["business_name"], r["data"]["saved"]), ("Link Solar", False))
+			self.assertEqual(r["data"]["number"]["address"], "MG Road, Kochi, Kerala 682016")
+			self.assertFalse(frappe.db.exists(psvc.DOCTYPE, {"business_name": "Link Solar"}))
+			# A non-manager can't give it to someone else: it goes on their own list.
+			r = call(prospects.add_number, self.adder, link=link, assign_to=self.sales2)
+			self.assertTrue(r["success"], r)
+			self.assertEqual(r["data"]["prospect"]["assigned_to"], self.adder)
+			self.assertEqual(r["data"]["prospect"]["maps_url"], "https://maps.google.com/?cid=1")
+			# The same number twice is refused.
+			again = call(prospects.add_number, self.adder, link=link)
+			self.assertFalse(again["success"])
+
+		# A manager can add a typed number and give it to another user.
+		typed = f"+91 97471 {_n()}"
+		r = call(prospects.add_number, self.manager, phone=typed, name="Typed Traders", assign_to=self.caller)
+		self.assertTrue(r["success"], r)
+		self.assertEqual(r["data"]["prospect"]["assigned_to"], self.caller)
+		mine = call(prospects.get_list, self.caller)["data"]["items"]
+		self.assertIn("Typed Traders", [p["name"] for p in mine])
 
 	def test_filter_by_place_and_industry_and_page(self):
 		nums = [f"+91 97473 {_n()}" for _ in range(3)]
