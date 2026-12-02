@@ -142,6 +142,14 @@ class TestCalls(TestCase):
 		team = call(calls.list_calls, self.manager, scope="team")["data"]["items"]
 		self.assertEqual({i["caller"] for i in team if i["phone"] == E164}, {self.caller, self.other})
 
+		# a manager can look at one caller's calls; the caller can't list the team's callers
+		one = call(calls.list_calls, self.manager, scope="team", person=self.other)["data"]
+		self.assertEqual({i["caller"] for i in one["items"]}, {self.other})
+		self.assertIn("today", one)
+		self.assertFalse(call(calls.team_callers, self.caller)["success"])
+		people = call(calls.team_callers, self.manager)["data"]["items"]
+		self.assertIn(self.other, [p["id"] for p in people])
+
 	def test_not_reached_list(self):
 		self._sync(self.caller, [_call(f"{self.p}n1", 30, 0), _call(f"{self.p}n2", 20, 0)])
 		r = call(calls.list_calls, self.caller, filter="not_reached")

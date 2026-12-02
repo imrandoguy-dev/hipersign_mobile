@@ -218,8 +218,10 @@ def list_calls(
 	query: str | None = None,
 	cursor=None,
 	page_size=None,
+	person: str | None = None,
 ):
-	"""Latest work calls, newest first: mine, or the whole team's (managers)."""
+	"""Latest work calls, newest first: mine, or the whole team's (managers).
+	person: with scope=team, only that caller's calls."""
 	from hipersign_mobile.api._common import choice, page_args, page_result
 
 	me = frappe.session.user
@@ -230,16 +232,21 @@ def list_calls(
 		raise frappe.PermissionError("Only managers can see the team's calls.")
 	kind = choice(filter, CALL_FILTERS, "filter", default="all")
 	offset, limit = page_args(cursor, page_size)
+	person = (person or "").strip() or None
+	if scope == "team" and person and not frappe.db.exists("User", person):
+		raise frappe.ValidationError("That person was not found.")
+	# Whose calls: mine, one team member's, or everyone's (None).
+	who = me if scope == "mine" else (person if scope == "team" else None)
 	if kind in ("not_reached", "new_not_reached"):
 		# new_not_reached: new leads (first calls) that never connected - the call-back list.
-		result = _not_reached(me if scope == "mine" else None, query, offset, limit, new_only=kind == "new_not_reached")
+		result = _not_reached(who, query, offset, limit, new_only=kind == "new_not_reached")
 		if not offset:
-			result["today"] = _today(me if scope == "mine" else None)
+			result["today"] = _today(who)
 		return result
 
 	filters = []
-	if scope == "mine":
-		filters.append(["caller", "=", me])
+	if who:
+		filters.append(["caller", "=", who])
 	if kind == "new_reached":
 		# New leads that picked up: first calls that connected.
 		filters += [["connected", "=", 1], ["call_type", "=", "New"], ["direction", "=", "Outgoing"]]
@@ -271,10 +278,41 @@ def list_calls(
 		),
 		offset,
 		limit,
-		me,
-		scope,
+		who,
 	)
 	return result
+
+
+@mobile_api(methods=("GET",))
+def team_callers():
+	"""Managers: the people whose calls can be looked at one by one (sales people, cold callers
+	and anyone who has synced a work call), with their outgoing calls today."""
+	me = frappe.session.user
+	perms.require("customers", me)
+	if "team_view" not in perms.capabilities(me):
+		raise frappe.PermissionError("Only managers can see the team's calls.")
+	users = set(
+		frappe.get_all(
+			"Has Role",
+			filters={"role": ["in", (perms.ROLE_COLD_CALLER, perms.ROLE_SALES)], "parenttype": "User"},
+			pluck="parent",
+		)
+	)
+	users |= set(frappe.db.sql("select distinct caller from `tabMobile Call Log`", pluck=True))
+	users.discard("Administrator")
+	users.discard("Guest")
+	rows = frappe.get_all(
+		"User", filters={"name": ["in", list(users) or [""]], "enabled": 1}, fields=["name", "full_name"], order_by="full_name asc"
+	)
+	start = timeutil.user_today_start(me)
+	counts = dict(
+		frappe.db.sql(
+			"""select caller, count(*) from `tabMobile Call Log`
+			where direction = 'Outgoing' and call_datetime >= %s group by caller""",
+			(start,),
+		)
+	)
+	return {"items": [{"id": r.name, "name": r.full_name or r.name, "calls_today": cint(counts.get(r.name))} for r in rows]}
 
 
 LOG_FIELDS = [
@@ -371,7 +409,7 @@ def _item(r, names: dict, recs: dict) -> dict:
 	}
 
 
-def _page(rows, offset, limit, me, scope) -> dict:
+def _page(rows, offset, limit, who) -> dict:
 	from hipersign_mobile.api._common import page_result
 
 	recs = {
@@ -387,7 +425,7 @@ def _page(rows, offset, limit, me, scope) -> dict:
 	items = [_item(r, names, recs) for r in rows[:limit]]
 	result = page_result(items, offset, limit, len(rows) > limit)
 	if not offset:
-		result["today"] = _today(me if scope == "mine" else None)
+		result["today"] = _today(who)
 	return result
 
 
