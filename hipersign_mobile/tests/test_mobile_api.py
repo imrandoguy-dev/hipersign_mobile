@@ -370,6 +370,19 @@ class TestTrials(Base):
 		self.assertFalse(r2["data"]["created"])
 		self.assertEqual(r2["data"]["booking"]["id"], b["id"])
 
+	def test_book_trial_for_a_deal(self):
+		lead = make_lead(f"HM Trial Deal {self.uid}", owner=self.s1)
+		deal = call(customers.convert_to_deal, self.s1, name=lead)["data"]["deal"]
+		slot = make_slot(self.trainer, future(6, hour=11))
+		r = call(trials.book_trial, self.s1, trainer_slot=slot, deal=deal, idempotency_key=f"k-deal-{self.uid}")
+		self.assertTrue(r["success"], r)
+		b = r["data"]["booking"]
+		self.assertEqual(b["deal"], deal)
+		self.assertEqual(b["lead"], lead)  # the deal's lead, so the lead's journey stays whole
+		self.assertEqual(b["party"]["doctype"], "CRM Deal")
+		task = frappe.db.get_value("CRM Task", b["activity_id"], ["reference_doctype", "reference_docname"])
+		self.assertEqual(tuple(task), ("CRM Deal", deal))
+
 	def test_conflicting_booking_rejected(self):
 		start = future(6, hour=10)
 		slot_a = make_slot(self.trainer, start)

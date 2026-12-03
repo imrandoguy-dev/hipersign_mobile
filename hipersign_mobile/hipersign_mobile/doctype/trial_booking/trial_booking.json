@@ -8,6 +8,7 @@
  "field_order": [
   "customer",
   "lead",
+  "deal",
   "party_name",
   "booking_type",
   "status",
@@ -45,6 +46,14 @@
    "in_standard_filter": 1,
    "label": "CRM Lead",
    "options": "CRM Lead"
+  },
+  {
+   "fieldname": "deal",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Deal",
+   "options": "CRM Deal",
+   "search_index": 1
   },
   {
    "fieldname": "party_name",
@@ -194,7 +203,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-15 08:30:00.000000",
+ "modified": "2026-12-03 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Hipersign Mobile",
  "name": "Trial Booking",

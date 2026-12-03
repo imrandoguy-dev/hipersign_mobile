@@ -216,6 +216,8 @@ def _party_records(doctype: str, name: str) -> list[tuple[str, str, str, str]]:
 		trial_or.append(["customer", "in", customers])
 	if rel["CRM Lead"]:
 		trial_or.append(["lead", "in", list(rel["CRM Lead"])])
+	if rel.get("CRM Deal") and frappe.get_meta("Trial Booking").has_field("deal"):
+		trial_or.append(["deal", "in", list(rel["CRM Deal"])])
 	if trial_or and frappe.db.exists("DocType", "Trial Booking"):
 		for r in frappe.get_all("Trial Booking", or_filters=trial_or, fields=["name", "start_datetime"], limit=500):
 			when = frappe.utils.format_date(r.start_datetime, "d MMM") if r.start_datetime else r.name

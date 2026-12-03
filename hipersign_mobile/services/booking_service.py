@@ -78,14 +78,28 @@ def _load_slot_for_booking(slot_name: str, booking_type: str, exclude_booking: s
 	return slot
 
 
-def _party(customer, lead, user):
-	if not customer and not lead:
-		raise frappe.ValidationError("Select a customer or a lead for the trial.")
+def _party(customer, lead, user, deal=None):
+	if not customer and not lead and not deal:
+		raise frappe.ValidationError("Select a customer, a lead or a deal for the trial.")
 	if customer:
 		perms.require_party("Customer", customer, user)
 		return "Customer", customer
+	if deal:
+		perms.require_party("CRM Deal", deal, user)
+		return "CRM Deal", deal
 	perms.require_party("CRM Lead", lead, user)
 	return "CRM Lead", lead
+
+
+def booking_party(b) -> tuple[str | None, str | None]:
+	"""The record a trial is for: customer, else deal, else lead."""
+	if b.get("customer"):
+		return "Customer", b.customer
+	if b.get("deal"):
+		return "CRM Deal", b.deal
+	if b.get("lead"):
+		return "CRM Lead", b.lead
+	return None, None
 
 
 def book(
@@ -93,6 +107,7 @@ def book(
 	*,
 	customer=None,
 	lead=None,
+	deal=None,
 	trainer_slot=None,
 	booking_type="ERP Trial",
 	notes=None,
@@ -114,7 +129,9 @@ def book(
 				raise frappe.ValidationError("This request key was already used.")
 			return frappe.get_doc("Trial Booking", existing.name), False
 
-	ref_doctype, ref_name = _party(customer, lead, user)
+	ref_doctype, ref_name = _party(customer, lead, user, deal)
+	if ref_doctype == "CRM Deal" and not lead:
+		lead = frappe.db.get_value("CRM Deal", deal, "lead") or None  # keeps the lead's journey whole
 	if str(trainer_slot or "").startswith(trainer_hours.PREFIX):
 		trainer_slot = trainer_hours.materialize(trainer_slot)  # free time from working hours
 	slot = _load_slot_for_booking(trainer_slot, booking_type)
@@ -125,6 +142,7 @@ def book(
 			"doctype": "Trial Booking",
 			"customer": customer if ref_doctype == "Customer" else None,
 			"lead": lead if ref_doctype == "CRM Lead" else (lead or None),
+			"deal": deal if ref_doctype == "CRM Deal" else None,
 			"party_name": summary.get("name") or ref_name,
 			"trainer_slot": slot.name,
 			"trainer": slot.trainer,
@@ -299,7 +317,7 @@ def add_note(user: str, booking_id: str, text: str):
 	booking.notes = f"{booking.notes}\n{line}" if (booking.notes or "").strip() else line
 	booking.flags.hm_service = True
 	booking.save(ignore_permissions=True)
-	doctype, name = ("Customer", booking.customer) if booking.customer else ("CRM Lead", booking.lead)
+	doctype, name = booking_party(booking)
 	if name:
 		from hipersign_mobile.api.notes import text_to_html
 
@@ -398,7 +416,8 @@ def serialize(b) -> dict:
 		"party_name": b.party_name,
 		"customer": b.customer,
 		"lead": b.lead,
-		"party": party_summary("Customer", b.customer) if b.customer else party_summary("CRM Lead", b.lead),
+		"deal": b.get("deal"),
+		"party": party_summary(*booking_party(b)),
 		"trainer": b.trainer,
 		"trainer_name": frappe.utils.get_fullname(b.trainer) if b.trainer else None,
 		"trainer_slot": b.trainer_slot,
@@ -607,6 +626,7 @@ def add_session(user: str, booking_id: str, trainer_slot: str, idempotency_key=N
 		user,
 		customer=head.customer,
 		lead=head.lead if not head.customer else None,
+		deal=head.get("deal") if not head.customer else None,
 		trainer_slot=trainer_slot,
 		booking_type=head.booking_type,
 		notes=head.notes,

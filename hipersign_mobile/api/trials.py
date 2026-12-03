@@ -72,14 +72,19 @@ def list_bookings(
 		"Trial Booking",
 		filters=filters,
 		or_filters=mine,
-		fields=["name", "trial_series", "start_datetime", "customer", "lead"],
+		fields=["name", "trial_series", "start_datetime", "customer", "lead", "deal"],
 		order_by=order,
 		limit=1000,
 	)
 	now = timeutil.now_system()
 	groups: dict[str, list] = {}
 	for r in rows:
-		key = f"C:{r.customer}" if r.customer else (f"L:{r.lead}" if r.lead else (r.trial_series or r.name))
+		key = (
+			f"C:{r.customer}" if r.customer
+			else f"D:{r.deal}" if r.deal
+			else f"L:{r.lead}" if r.lead
+			else (r.trial_series or r.name)
+		)
 		groups.setdefault(key, []).append(r)
 	reps = []
 	for _series, sessions in groups.items():
@@ -183,6 +188,7 @@ def book_trial(
 	notes: str | None = None,
 	idempotency_key: str | None = None,
 	trial_days: str | int | None = None,
+	deal: str | None = None,
 ):
 	me = frappe.session.user
 	limit_per_user("book_trial", 30, 60)
@@ -194,6 +200,7 @@ def book_trial(
 			trial_days=cint(trial_days) or 1,
 			customer=customer,
 			lead=lead,
+			deal=deal or None,
 			trainer_slot=trainer_slot,
 			booking_type=booking_type,
 			notes=optional_str(notes, 2000),

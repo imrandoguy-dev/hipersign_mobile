@@ -69,6 +69,8 @@ def _trials(rel) -> list:
 		or_filters.append(["customer", "in", list(rel["Customer"])])
 	if rel["CRM Lead"]:
 		or_filters.append(["lead", "in", list(rel["CRM Lead"])])
+	if rel.get("CRM Deal") and _has("Trial Booking", "deal"):
+		or_filters.append(["deal", "in", list(rel["CRM Deal"])])
 	if not or_filters:
 		return []
 	return frappe.get_all(
