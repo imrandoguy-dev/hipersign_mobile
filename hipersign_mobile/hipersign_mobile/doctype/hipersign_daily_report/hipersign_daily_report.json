@@ -14,6 +14,7 @@
   "submitted_on",
   "work_section",
   "work_done",
+  "report_view",
   "sites",
   "auto_section",
   "done_count",
@@ -84,13 +85,19 @@
    "fieldname": "work_done",
    "fieldtype": "Text",
    "label": "Work Done Today",
-   "description": "Everything you did today. If you worked at sites, add each site below with the work done there."
+   "description": "Everything you did today. Went to sites? Use \"Add site\" below for each one."
+  },
+  {
+   "fieldname": "report_view",
+   "fieldtype": "HTML",
+   "label": "Report"
   },
   {
    "fieldname": "sites",
    "fieldtype": "Table",
    "label": "Sites Worked At",
-   "options": "Hipersign Daily Report Site"
+   "options": "Hipersign Daily Report Site",
+   "hidden": 1
   },
   {
    "collapsible": 1,
@@ -163,7 +170,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-02 16:00:00.000000",
+ "modified": "2026-12-04 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hipersign Mobile",
  "name": "Hipersign Daily Report",

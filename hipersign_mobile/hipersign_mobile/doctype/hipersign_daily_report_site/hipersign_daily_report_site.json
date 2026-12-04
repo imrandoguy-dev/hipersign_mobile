@@ -26,20 +26,20 @@
    "columns": 1,
    "fieldname": "from_time",
    "fieldtype": "Time",
-   "in_list_view": 1,
-   "label": "From"
+   "label": "From",
+   "hidden": 1
   },
   {
    "columns": 1,
    "fieldname": "to_time",
    "fieldtype": "Time",
-   "in_list_view": 1,
-   "label": "To"
+   "label": "To",
+   "hidden": 1
   },
   {
-   "columns": 5,
+   "columns": 7,
    "fieldname": "work_done",
-   "fieldtype": "Small Text",
+   "fieldtype": "Text",
    "in_list_view": 1,
    "label": "Work Done at This Site",
    "reqd": 1
@@ -47,7 +47,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-02 16:00:00.000000",
+ "modified": "2026-12-04 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hipersign Mobile",
  "name": "Hipersign Daily Report Site",
